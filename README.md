@@ -2,13 +2,13 @@
 
 Read an English reply aloud on Windows without sending the text to a web service. Paste a reply, pick a voice, and press **Ctrl+Enter**. Speech runs on the PC.
 
-[Download the Windows app](https://github.com/evanchakrin/skydive-reader/releases/latest) · [Add Kokoro voices](#optional-kokoro-voices) · [Build from source](#build-from-source)
+[Download the Windows app](https://github.com/evanchakrin/skydive-local-tts/releases/latest) · [Add Kokoro voices](#optional-kokoro-voices) · [Build from source](#build-from-source)
 
 ![Skydive Reader with a sample reply, voice picker, speed control and playback buttons](docs/reader.png)
 
 ## Start listening
 
-1. Download the **win-x64 ZIP** from [Releases](https://github.com/evanchakrin/skydive-reader/releases/latest) and extract it into a writable folder.
+1. Download the **win-x64 ZIP** from [Releases](https://github.com/evanchakrin/skydive-local-tts/releases/latest) and extract it into a writable folder.
 2. Open `SkydiveReader.exe`. The app uses the English voices installed on your PC. It prefers Mark when available.
 3. Paste text into **Reply**, select a voice, and press **Play**. Change speed between 0.65× and 1.80× while playback is stopped.
 
@@ -49,8 +49,8 @@ The optional `Speech` folder is local to this copy of the app. If you already ha
 Tested on Windows 11 x64. The build uses the Windows .NET Framework C# compiler, WPF and Windows Runtime metadata. The default build needs no package restore, internet, Python, Visual Studio or separate .NET SDK.
 
 ```powershell
-git clone https://github.com/evanchakrin/skydive-reader.git
-cd skydive-reader
+git clone https://github.com/evanchakrin/skydive-local-tts.git
+cd skydive-local-tts
 .\Source\Build.ps1
 .\SkydiveReader.exe
 ```
