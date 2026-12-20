@@ -1,0 +1,49 @@
+SKYDIVE READER
+Offline English text to speech for Windows
+
+OPEN THE READER
+
+Extract the whole release ZIP, then double-click SkydiveReader.exe.
+If you have already installed the optional voices, keep the Speech folder
+beside the executable. No sign-in or internet connection is needed to listen.
+
+LISTEN TO A REPLY
+
+1. Type in Reply or paste with Ctrl+V. To replace an existing reply, press
+   Ctrl+A in the text box and then Ctrl+V.
+2. Pick a voice and set the speed. The number above the slider resets the
+   speed to 1.00× when clicked. The range is 0.65× to 1.80×.
+3. Click Play or press Ctrl+Enter. Use the same control to pause or resume.
+   Esc or Stop returns playback to the beginning. Stop before changing the
+   voice or speed. Editing the reply also stops playback.
+
+Clear removes the reply, its undo history and its replay buffer from the app.
+It leaves the Windows clipboard alone. Enter by itself starts a new line.
+
+CHOOSE A VOICE
+
+For quick replies, choose an installed Windows voice. Available English
+voices depend on your PC. The reader starts with Mark when available.
+
+The optional Kokoro voices are Maple and Sol for US English and Vale for
+UK English. See README.md for setup. It can take several seconds to prepare
+a short reply. For longer replies you may hear gaps between parts while the
+next part is being prepared. Watch the status at the bottom of the window.
+After a reply finishes, Replay can play it again immediately if the audio
+fits in the 8 MiB in-memory cache. Changes to the text, speed or voice
+discard that cache.
+
+PRIVACY AND SETTINGS
+
+Speech is generated on this computer. The reader has no web service,
+microphone input, automatic clipboard monitoring or reply history. It does
+not write your replies or audio to files. Only the selected voice and speed
+are saved in preferences.txt beside SkydiveReader.exe.
+
+The local Kokoro helper starts when needed and releases the model after
+about a minute of inactivity or when the reader closes. Windows voices
+work independently. No Windows voice, volume or device settings are changed.
+
+If you do not hear the reply, check the selected Windows output device
+and volume, then press Stop and Play. If a Kokoro voice is unavailable,
+choose a Windows voice and check that the Speech folder is still intact.
