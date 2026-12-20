@@ -16,7 +16,7 @@ internal class Smoke {
         return app.GetType("Skydive."+name, true);
     }
     static object New(string name, params object[] arguments) {
-        return Activator.CreateInstance(Component(name), Flags, null, arguments, null);
+        return Activator.CreateInstance(Component(name), Flags & ~BindingFlags.Static, null, arguments, null);
     }
     static object Method(object obj, string name, params object[] arguments) {
         return (obj as Type ?? obj.GetType()).GetMethod(name, Flags)
