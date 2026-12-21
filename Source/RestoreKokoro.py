@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 from PackEnglish import pack
+from PrepareKokoro import prepare
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "1.13.8"
@@ -115,6 +116,9 @@ def restore() -> None:
         if files:
             raise ValueError("Some required model files are missing")
         pack(working / MODEL, speech / "Kokoro")
+        prepare(speech / "Kokoro")
+        # Only the two derived files are needed. This is a fresh staging folder.
+        (speech / "Kokoro" / "model.int8.onnx").unlink()
         speech.rename(target)
     print("Verified and prepared local speech components.")
 

@@ -25,7 +25,11 @@ Editing the reply stops playback. After a reading finishes, the app keeps up to 
 
 ## Optional Kokoro voices
 
-**Maple** and **Sol** speak US English. **Vale** speaks UK English. These neural voices run on the CPU and can take several seconds to prepare speech. Longer replies may pause between parts while the next part is generated. Use a Windows voice when a quick start matters.
+**Maple** and **Sol** speak US English. **Vale** speaks UK English. The reader loads Kokoro in the background when you select one of these voices. All three share a single model. The first load can take a few seconds.
+
+Paste a reply or pause briefly while typing. The reader quietly prepares the opening in memory. You can press **Play** right away. If the status already says **Ready**, the opening is buffered. The reader prepares the next sentences during playback, trims excess silence at the edges and retains a short pause for punctuation. Editing the reply or changing voice or speed discards the previous preparation.
+
+Windows Machine Learning uses DirectML on a compatible GPU to turn Kokoro's speech features into audio. The CPU handles pronunciation and timing, and can generate audio if GPU processing is unavailable. Performance depends on the hardware and its current load. Slower machines may still need time to buffer.
 
 Close the reader. With Python 3.10 or later available, run this in PowerShell from the extracted release or project root.
 
@@ -33,16 +37,16 @@ Close the reader. With Python 3.10 or later available, run this in PowerShell fr
 .\Source\Build.ps1 -WithKokoro
 ```
 
-This explicit setup step downloads approximately 156 MB from [sherpa-onnx on GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) and the [C#](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx/1.13.8) and [Windows x64](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx.runtime.win-x64/1.13.8) packages on NuGet. It verifies pinned checksums, extracts the English voices from Kokoro INT8 v1.1, and builds the local helper. The setup uses the Python standard library. The reader runs offline without Python.
+On a fresh installation, this explicit setup step downloads approximately 156 MB from [sherpa-onnx on GitHub](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) and the [C#](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx/1.13.8) and [Windows x64](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx.runtime.win-x64/1.13.8) packages on NuGet. It verifies pinned checksums, extracts the English voices from Kokoro INT8 v1.1, prepares the two model stages and builds the local helper. Setup uses the Python standard library. The reader runs offline without Python.
 
-The optional `Speech` folder is local to this copy of the app. If you already have a working folder, keep it alongside the executable. For a new setup, start with a fresh checkout or an extracted release.
+**Upgrading from 1.0.x** — Close the reader. Keep the existing `Speech` folder next to the new executable, update the source files, then run the same command above. The build reuses the verified English model in that folder and prepares the faster version offline. Replacing only the reader executable leaves the old helper in use.
 
 ## Privacy
 
 - The app has no account, telemetry, cloud speech API or background clipboard reader.
 - It sends text to the Windows speech engine or to its local Kokoro helper through anonymous pipes. Audio goes to the Windows output device.
 - It writes only your voice and speed to `preferences.txt` beside the executable. It saves no reply history or audio files.
-- The Kokoro helper releases the model after about a minute of inactivity. Windows voices work independently.
+- The Kokoro helper releases the model when you switch to a Windows voice, close the reader, or leave it in the background for about two minutes without speech work. Refocusing the reader loads the selected Kokoro voice again.
 
 ## Build from source
 
@@ -59,7 +63,7 @@ An English voice must be available for playback. The default build also recompil
 
 ### Tests
 
-The smoke tests exercise the compiled executable, text segmentation, voice discovery and speech generation in memory. They do not play sound, touch the clipboard or save replies.
+The smoke tests exercise the compiled executable, text segmentation, voice discovery and speech generation in memory. With Kokoro prepared, they also check speed, voice switching, silent preparation and cancellation. They do not play sound, touch the clipboard or save replies.
 
 ```powershell
 .\Tests\Smoke.ps1

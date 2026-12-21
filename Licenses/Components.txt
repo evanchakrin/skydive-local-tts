@@ -4,7 +4,8 @@ The app runs on the desktop .NET Framework and Windows.Media.SpeechSynthesis.
 It uses WinMM for playback. Source\Build.ps1 uses the Windows x64 .NET
 Framework compiler. An ordinary build runs offline. The optional -WithKokoro
 setup downloads the following packages on first use. Source\PackEnglish.py
-handles the English repack. Running the reader does not require Python.
+handles the English repack. Source\PrepareKokoro.py adapts that model for
+local inference. Running the reader does not require Python.
 
 Kokoro-82M v1.1-zh, INT8, from the sherpa-onnx project
 https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
@@ -16,9 +17,19 @@ Original license and model notice are in Speech\Kokoro.
 English package modifications
 The first three speaker style tables from voices.bin are retained, corresponding
 to af_maple, af_sol and bf_vale. The speaker count, names and IDs in the ONNX
-metadata match those three. The graph and learned weights are unchanged.
-Original and repacked graph SHA-256
+metadata match those three. The English repack preserves the original
+graph before the following build step. Original graph SHA-256
 00e4fca1f3e33d0e68380dfa5fd90457a335df809f35c9347600c59e2249ba24
+English model SHA-256 before the split
+04cd915d873d98cf737eef4b7bbe65e2a44bd13a22181cf98f5116602206d703
+
+Skydive Reader 1.1 splits that graph into acoustic.onnx and vocoder.onnx.
+The first returns acoustic features, style and pitch. The second reconstructs
+the waveform using the original weights and scales. Its 51 quantized
+convolutions use dequantized weights and floating-point activations to
+support DirectML. This changes numerical execution and can change samples.
+Windows Machine Learning and DirectML are provided by Windows.
+
 The english.txt token map adds an alias for the American English rhotic schwa
 to the existing central vowel token 87. The pack includes the English portion
 of the eSpeak NG data provided in the original model archive.

@@ -26,9 +26,13 @@ For quick replies, choose an installed Windows voice. Available English
 voices depend on your PC. The reader starts with Mark when available.
 
 The optional Kokoro voices are Maple and Sol for US English and Vale for
-UK English. See README.md for setup. It can take several seconds to prepare
-a short reply. For longer replies you may hear gaps between parts while the
-next part is being prepared. Watch the status at the bottom of the window.
+UK English. See README.md for setup or an offline upgrade from version 1.0.
+Kokoro loads in the background when selected. The first load can take a
+few seconds. Paste or pause while typing and the reader prepares the opening
+in memory. Press Play any time. When the status says Ready, the first audio
+is already available. The reader prepares upcoming sentences as you listen.
+It uses a compatible graphics card when available and can fall back to the CPU.
+
 After a reply finishes, Replay can play it again immediately if the audio
 fits in the 8 MiB in-memory cache. Changes to the text, speed or voice
 discard that cache.
@@ -40,9 +44,9 @@ microphone input, automatic clipboard monitoring or reply history. It does
 not write your replies or audio to files. Only the selected voice and speed
 are saved in preferences.txt beside SkydiveReader.exe.
 
-The local Kokoro helper starts when needed and releases the model after
-about a minute of inactivity or when the reader closes. Windows voices
-work independently. No Windows voice, volume or device settings are changed.
+The Kokoro helper unloads when you switch to a Windows voice, close the
+reader or leave it idle in the background for about two minutes. Windows
+voices work independently. The reader leaves Windows settings alone.
 
 If you do not hear the reply, check the selected Windows output device
 and volume, then press Stop and Play. If a Kokoro voice is unavailable,

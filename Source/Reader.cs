@@ -6,7 +6,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -18,7 +17,7 @@ using System.Windows.Threading;
 [assembly:AssemblyTitle("Skydive Reader")]
 [assembly:AssemblyProduct("Skydive Reader")]
 [assembly:AssemblyDescription("Offline English text to speech")]
-[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyVersion("1.1.0.0")]
 
 namespace Skydive {
     internal class Program {
@@ -45,8 +44,10 @@ namespace Skydive {
         readonly Slider speed;
         readonly Button play,stop,slower,faster,reset,clear;
         readonly System.Windows.Shapes.Path glyph;
-        readonly DispatcherTimer ticker=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(55)};
-        readonly DispatcherTimer warmer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(420)};
+        static readonly TimeSpan Starting=TimeSpan.FromMilliseconds(12);
+        static readonly TimeSpan Playing=TimeSpan.FromMilliseconds(40);
+        readonly DispatcherTimer ticker=new DispatcherTimer {Interval=Starting};
+        readonly DispatcherTimer warmer=new DispatcherTimer();
         readonly DispatcherTimer counter=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(100)};
         readonly DispatcherTimer persist=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(400)};
         readonly Kokoro neural=new Kokoro();
@@ -54,7 +55,7 @@ namespace Skydive {
         readonly Stopwatch waiting=new Stopwatch();
         readonly List<Voice> available;
         List<Pcm> replay;
-        Reading current;
+        Reading current, preview;
         bool validText,dirty,complete,closed;
         double fraction;
         internal Voice Choice {get {return voices.SelectedItem as Voice;}}
@@ -92,7 +93,7 @@ namespace Skydive {
                 ?? available.FirstOrDefault(x=>!x.Neural) ?? available.FirstOrDefault();
             Restore();
 
-            editor.TextChanged+=(s,e)=>Edited();
+            editor.TextChanged+=(s,e)=>Edited(e.Changes.Any(change=>change.AddedLength>1));
             editor.GotKeyboardFocus+=(s,e)=>frame.BorderBrush=Focused;
             editor.LostKeyboardFocus+=(s,e)=>frame.BorderBrush=Idle;
             ButtonNamed("Paste").Click+=(s,e)=>Paste();
@@ -103,7 +104,7 @@ namespace Skydive {
                 editor.IsUndoEnabled=true;
                 editor.Focus();
             };
-            voices.SelectionChanged+=(s,e)=>OptionsChanged();
+            voices.SelectionChanged+=(s,e)=>{OptionsChanged();neural.Select(Choice,true);};
             speed.ValueChanged+=(s,e)=>OptionsChanged();
             slower.Click+=(s,e)=>SetSpeed(speed.Value-.05);
             faster.Click+=(s,e)=>SetSpeed(speed.Value+.05);
@@ -112,19 +113,16 @@ namespace Skydive {
             stop.Click+=(s,e)=>End(false);
             ticker.Tick+=(s,e)=>Update();
             counter.Tick+=(s,e)=>{counter.Stop();CountWords();};
-            warmer.Tick+=(s,e)=>{
-                warmer.Stop();
-                var voice=Choice;
-                if(voice!=null && voice.Neural && current==null && validText && !closed)
-                    Task.Run(()=>neural.Warm(voice.Locale));
-            };
+            warmer.Tick+=(s,e)=>Prepare();
             persist.Tick+=(s,e)=>Save();
             progressBase.SizeChanged+=(s,e)=>SetProgress(fraction);
             View.PreviewKeyDown+=OnKey;
             View.Loaded+=(s,e)=>editor.Focus();
+            View.Activated+=(s,e)=>neural.Select(Choice,true);
+            View.Deactivated+=(s,e)=>neural.Select(Choice,false);
             View.Closed+=(s,e)=>{
                 closed=true;
-                warmer.Stop();ticker.Stop();counter.Stop();Save();
+                DropPreview();ticker.Stop();counter.Stop();Save();
                 if(current!=null)current.Dispose();
                 neural.Dispose();
             };
@@ -156,12 +154,44 @@ namespace Skydive {
             speed.Value=Math.Max(speed.Minimum,Math.Min(speed.Maximum,Math.Round(value*20)/20));
         }
         static void Restart(DispatcherTimer timer) {timer.Stop();timer.Start();}
+        void DropPreview() {
+            warmer.Stop();
+            if(preview==null)return;
+            var stale=preview;
+            preview=null;
+            stale.Dispose();
+        }
+        void SchedulePreview(int milliseconds) {
+            DropPreview();
+            if(!validText || Choice==null || !Choice.Neural || !Kokoro.Fast)return;
+            warmer.Interval=TimeSpan.FromMilliseconds(milliseconds);
+            warmer.Start();
+        }
+        void PreviewFailed() {
+            DropPreview();
+            if(!closed && current==null)
+                Show("Ready","Press Play to try this voice again.",false);
+        }
+        async void Prepare() {
+            warmer.Stop();
+            if(closed || current!=null || !validText || Choice==null || !Choice.Neural)return;
+            try {
+                var parts=Reply.KokoroParts(editor.Text);
+                if(parts.Count==0) {PreviewFailed();return;}
+                var job=new Reading(neural,Choice,speed.Value,parts,null);
+                preview=job;
+                bool ready=await job.Prepared;
+                if(closed || job!=preview)return;
+                if(ready)Show("Ready",Choice.Name+"  ·  Press Play to listen",false);
+                else PreviewFailed();
+            } catch(Exception) {PreviewFailed();}
+        }
         void OptionsChanged() {
             if(current!=null)End(false);
             complete=false; replay=null; dirty=true;
             SetProgress(0); Controls(); Ready();
             Restart(persist);
-            if(validText && Choice!=null && Choice.Neural)Restart(warmer);
+            SchedulePreview(180);
         }
         void OnKey(object sender,KeyEventArgs e) {
             if(voices.IsDropDownOpen)return;
@@ -184,15 +214,14 @@ namespace Skydive {
                 if(current==null)Show("Clipboard busy","Try pasting again.",true);
             }
         }
-        void Edited() {
+        void Edited(bool pasted) {
             if(current!=null)End(false);
             replay=null; complete=false;
             hint.Visibility=editor.Text.Length==0 ? Visibility.Visible : Visibility.Hidden;
             validText=Reply.HasWords(editor.Text);
             Restart(counter);
             SetProgress(0); Controls(); Ready();
-            if(validText && Choice!=null && Choice.Neural)Restart(warmer);
-            else warmer.Stop();
+            SchedulePreview(pasted ? 1 : 350);
         }
         void CountWords() {
             string s=editor.Text; int n=0; bool inWord=false;
@@ -229,7 +258,9 @@ namespace Skydive {
         void Ready() {
             if(Choice==null)Show("No voices available","Check the Speech folder or installed English voices.",true);
             else if(editor.Text.Length>0 && !validText)Show("Add a word or number","There’s nothing to read yet.",false);
-            else if(Choice.Neural)Show("Ready","Kokoro prepares speech locally before playing.",false);
+            else if(Choice.Neural && validText && Kokoro.Fast)
+                Show("Preparing locally…","You can press Play now.",false);
+            else if(Choice.Neural)Show("Ready","Kokoro  ·  Speech stays on this PC",false);
             else Show("Ready","Windows voice  ·  Fast playback",false);
         }
 
@@ -246,11 +277,20 @@ namespace Skydive {
                 }
                 if(!validText || Choice==null)return;
                 warmer.Stop();
-                List<string> parts=Reply.Split(editor.Text);
-                if(parts.Count==0)return;
-                if(replay!=null && replay.Count!=parts.Count)replay=null;
+                if(preview!=null && preview.Failure!=null)DropPreview();
+                if(preview!=null) {
+                    // Adopt the same producer, even if it is still rendering.
+                    current=preview;
+                    preview=null;
+                } else {
+                    List<string> parts=Choice.Neural && Kokoro.Fast ?
+                        Reply.KokoroParts(editor.Text) : Reply.Split(editor.Text);
+                    if(parts.Count==0)return;
+                    if(replay!=null && replay.Count!=parts.Count)replay=null;
+                    current=new Reading(neural,Choice,speed.Value,parts,replay);
+                }
                 complete=false;SetProgress(0);
-                current=new Reading(neural,Choice,speed.Value,parts,replay);
+                ticker.Interval=Starting;
                 waiting.Restart(); Controls(); ticker.Start(); Update();
             } catch(Exception ex) {Failed(ex);}
         }
@@ -266,10 +306,12 @@ namespace Skydive {
                 SetProgress(current.Fraction);
                 string part=current.Count>1?"   ·   Part "+(current.PlayIndex+1)+" of "+current.Count:"";
                 if(current.IsPlaying) {
+                    if(ticker.Interval!=Playing)ticker.Interval=Playing;
                     waiting.Reset();
                     Show("Playing",Choice.Name+"   ·   "+reset.Content+part,false);
                     time.Text=Clock(current.Elapsed);
                 } else {
+                    if(ticker.Interval!=Starting)ticker.Interval=Starting;
                     if(!waiting.IsRunning)waiting.Restart();
                     Show("Preparing speech…",Choice.Engine+"   ·   "+Choice.Name+part,false);
                     time.Text=Clock(waiting.Elapsed.TotalSeconds);

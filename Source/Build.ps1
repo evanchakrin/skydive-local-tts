@@ -12,11 +12,16 @@ $refs+='/r:'+(Get-Item "$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\System.Runti
 $refs+=@("/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\WPF\WindowsBase.dll","/r:$fx\System.Xaml.dll")
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    if ($WithKokoro -and -not (Test-Path -LiteralPath '..\Speech\sherpa-onnx.dll')) {
+    $fresh=-not (Test-Path -LiteralPath '..\Speech\sherpa-onnx.dll')
+    $prepared=(Test-Path -LiteralPath '..\Speech\Kokoro\acoustic.onnx') -and (Test-Path -LiteralPath '..\Speech\Kokoro\vocoder.onnx')
+    if ($WithKokoro -and ($fresh -or !$prepared)) {
+        # Existing installations can prepare the split model entirely offline.
+        $setup=@('.\PrepareKokoro.py')
+        if ($fresh) { $setup=@('.\RestoreKokoro.py','--download') }
         if (Get-Command py.exe -ErrorAction SilentlyContinue) {
-            & py.exe -3 -B .\RestoreKokoro.py --download
+            & py.exe -3 -B @setup
         } elseif (Get-Command python.exe -ErrorAction SilentlyContinue) {
-            & python.exe -B .\RestoreKokoro.py --download
+            & python.exe -B @setup
         } else {throw 'Optional Kokoro setup requires Python 3.10 or later.'}
         if ($LASTEXITCODE -ne 0) {throw 'Kokoro setup failed. Windows-only builds do not need this step.'}
     }
@@ -26,7 +31,7 @@ try {
     if ($LASTEXITCODE -ne 0) {throw 'Icon creation failed'}
     Remove-Item -LiteralPath .\MakeIcon.exe
     if (Test-Path -LiteralPath '..\Speech\sherpa-onnx.dll') {
-        & $csc @common /target:exe /r:..\Speech\sherpa-onnx.dll /out:..\Speech\SkydiveVoice.exe VoiceWorker.cs
+        & $csc @common @refs "/r:$metadata\Windows.AI.winmd" "/r:$metadata\Windows.Graphics.winmd" /target:exe /r:..\Speech\sherpa-onnx.dll /out:..\Speech\SkydiveVoice.exe VoiceWorker.cs Vocoder.cs
         if ($LASTEXITCODE -ne 0) {throw 'Voice compiler failed'}
         Write-Host 'Built the local Kokoro helper.'
     }

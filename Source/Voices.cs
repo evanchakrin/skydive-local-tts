@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using Windows.Media.SpeechSynthesis;
 using Windows.Storage.Streams;
 
@@ -111,9 +112,12 @@ namespace Skydive {
     internal sealed class Kokoro : IDisposable {
         static readonly string Folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Speech");
         static readonly string Helper=Path.Combine(Folder,"SkydiveVoice.exe");
+        internal static readonly bool Fast=File.Exists(Path.Combine(Folder,@"Kokoro\acoustic.onnx")) &&
+            File.Exists(Path.Combine(Folder,@"Kokoro\vocoder.onnx"));
         internal static bool Ready {
-            get {return new[]{ "SkydiveVoice.exe","sherpa-onnx.dll","sherpa-onnx-c-api.dll",
-                     "onnxruntime.dll",@"Kokoro\model.int8.onnx",@"Kokoro\voices.bin",
+            get {return (Fast || File.Exists(Path.Combine(Folder,@"Kokoro\model.int8.onnx"))) &&
+                     new[]{ "SkydiveVoice.exe","sherpa-onnx.dll","sherpa-onnx-c-api.dll",
+                     "onnxruntime.dll",@"Kokoro\voices.bin",
                      @"Kokoro\english.txt",@"Kokoro\espeak-ng-data\en_dict" }
                      .All(x=>File.Exists(Path.Combine(Folder,x))); }
         }
@@ -125,11 +129,14 @@ namespace Skydive {
         BinaryWriter toEngine;
         string language;
         volatile bool closing;
+        volatile string selected;
+        volatile bool foreground;
+        const int IdleMs=120000;
 
         internal Kokoro() {
             idle=new Timer(_=>{
                 lock(gate) {
-                    if (!closing && inactivity.Elapsed.TotalSeconds>=59) Release();
+                    if (!closing && !foreground && inactivity.ElapsedMilliseconds>=IdleMs-100)Release();
                 }
             },null,Timeout.Infinite,Timeout.Infinite);
         }
@@ -149,9 +156,10 @@ namespace Skydive {
         }
         void ResetIdle() {
             inactivity.Restart();
-            if(!closing)idle.Change(60000,Timeout.Infinite);
+            if(!closing)idle.Change(IdleMs,Timeout.Infinite);
         }
         void Ensure(string lang, CancellationToken token) {
+            if(Fast)lang="en-us"; // Fast workers select pronunciation per request.
             if(child!=null && !child.HasExited && language==lang)return;
             Release();
             token.ThrowIfCancellationRequested();
@@ -174,21 +182,38 @@ namespace Skydive {
             ResetIdle();
         }
 
-        internal void Warm(string lang) {
-            lock(gate) {
-                if(closing)return;
-                try {Ensure(lang,CancellationToken.None);}
-                catch(Exception) {Release();}
+        // Keep just one model warm while the reader is in use. Switching to a
+        // Windows voice releases it. Leaving the window gives it an idle timeout.
+        internal void Select(Voice voice,bool active) {
+            if(closing)return;
+            selected=voice!=null && voice.Neural ? voice.Locale : null;
+            foreground=active && selected!=null;
+            if(!active) {
+                idle.Change(IdleMs,Timeout.Infinite);
+                return;
             }
+            Task.Run(()=>{
+                lock(gate) {
+                    if(closing)return;
+                    string lang=selected;
+                    if(lang==null) {Release();return;}
+                    if(!foreground)return;
+                    try {Ensure(lang,CancellationToken.None);ResetIdle();}
+                    catch(Exception) {Release();}
+                }
+            });
         }
         internal Pcm Speak(Voice choice,double speed,string input,CancellationToken token) {
             lock(gate) {
                 token.ThrowIfCancellationRequested();
                 if(closing)throw new OperationCanceledException();
                 try {
-                    Ensure(choice.Locale, token);
+                    // Stop playback immediately. Let one bounded fast render finish
+                    // privately so the next edit doesn't pay for another cold start.
+                    Ensure(choice.Locale,Fast ? CancellationToken.None : token);
+                    token.ThrowIfCancellationRequested();
                     var p=child;
-                    using (token.Register(()=>Interrupt(p)))
+                    using (Fast ? default(CancellationTokenRegistration) : token.Register(()=>Interrupt(p)))
                     using (var timer=new Timer(_=>Interrupt(p),null,120000,Timeout.Infinite)) {
                         byte[] buf=Encoding.UTF8.GetBytes(input);
                         toEngine.Write(choice.Sid); toEngine.Write((float)speed);
@@ -200,6 +225,8 @@ namespace Skydive {
                         ResetIdle();
                         return new Pcm(pcm,24000);
                     }
+                } catch (OperationCanceledException) {
+                    throw;
                 } catch (Exception) {
                     Release();
                     token.ThrowIfCancellationRequested();
